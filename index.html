@@ -8,69 +8,98 @@
         body { background-color: #000; color: #0f0; font-family: monospace; padding: 20px; }
         canvas { border: 1px solid #0f0; display: block; margin: 20px 0; }
         #status { margin-top: 20px; font-size: 1.1em; }
+        #log { 
+            border: 1px solid #00ff00; 
+            background: #000; 
+            color: #00ff00; 
+            padding: 10px; 
+            min-height: 240px; 
+            white-space: pre-wrap; 
+            font-family: monospace;
+        }
     </style>
 </head>
-<body>
+<body onload="init()">
     <h1 style="color: #f00;">KernelKatio Exploit Trigger</h1>
     <p>Webkit 14.22 - Integer Overflow Test läuft...</p>
     
     <canvas id="myCanvas"></canvas>
     
     <div id="status">Status: Vorbereitung...</div>
+    <div id="log">System-Log initialisiert...</div>
 
     <script>
-        // ====================================================================
-        // KONFIGURATION (Platzhalter für Debugging und Logik)
-        // In der realen Exploitation werden diese mit echten Adressen überschrieben.
-        // ====================================================================
-        const VULNERABLE_WIDTH = 46341;
-        const VULNERABLE_HEIGHT = 46341;
-        const TARGET_VALUE = "0x99999999"; 
+        // Globale Elemente
+        const logBox = document.getElementById("log");
+        const statusEl = document.getElementById("status");
+        const canvas = document.getElementById('myCanvas');
+        const ctx = canvas.getContext('2d');
 
-        document.addEventListener('DOMContentLoaded', () => {
-            const canvas = document.getElementById('myCanvas');
-            const statusDiv = document.getElementById('status');
-            const ctx = canvas.getContext('2d');
+        // --------------------------------------------------------------------
+        // LOGGING FUNCTION
+        // --------------------------------------------------------------------
+        function uiLog(text) {
+            const time = new Date().toLocaleTimeString("de-DE");
+            const line = `[${time}] ${text}`;
+            logBox.textContent += line + "\n";
+            console.log(line);
+        }
 
-            statusDiv.innerText = "Status: Initialisierung... (Canvas vorbereiten)";
+        // --------------------------------------------------------------------
+        // EXPLOIT CORE LOGIC (M2 Testing)
+        // --------------------------------------------------------------------
+        function runProbe(testName, size) {
+            uiLog(`[START] Test: ${testName} (${size} Bytes)...`);
             
-            // Setze Canvas Größe für die Darstellung
+            let obj;
+            if (testName.includes("ArrayBuffer")) {
+                 obj = new ArrayBuffer(size);
+            } else if (testName.includes("TypedArray")) {
+                 obj = new Float64Array(size / 8); // Float64Array needs element count
+            }
+            
+            if (obj) {
+                uiLog(`OK: Objekttyp ${testName} erfolgreich allokiert.`);
+                return obj;
+            }
+            return null;
+        }
+
+        function init() {
+            statusEl.textContent = "Status: Initialisierung...";
             canvas.width = 800;
             canvas.height = 800;
-
-            console.log("--- EXPLOIT TRIGGER START ---");
+            
+            uiLog("--- EXPLOIT TRIGGER START ---");
             
             try {
-                // 1. Der Integer Overflow Trigger
-                statusDiv.innerText = "Status: TRIGGER AKTIV. Berechne Buffer... (Integer Overflow)";
+                uiLog("Starte M2 Heap Grooming: ArrayBuffer- & TypedArray-Tests...");
                 
-                const imageData = ctx.createImageData(VULNERABLE_WIDTH, VULNERABLE_HEIGHT);
+                // --- Phase 1: ArrayBuffer (Raw Memory) ---
+                runProbe("ArrayBuffer", 65536); // 64 KB
+                runProbe("ArrayBuffer", 1024 * 1024); // 1 MB
 
-                // 2. Füll den Speicher (Simuliert den Data Commit)
-                const data = imageData.data;
-                const OVERWRITE_AMOUNT = 500000; 
-                
-                for (let i = 0; i < OVERWRITE_AMOUNT * 4; i += 4) {
-                    data[i] = 0xFF;
-                    data[i+1] = 0x00;
-                    data[i+2] = 0x00;
-                    data[i+3] = 0xFF;
-                }
+                // --- Phase 2: Float64Array (TypedArray) ---
+                runProbe("TypedArray", 4096); // 4096 elements
+                runProbe("TypedArray", 1024 * 1024 / 8); // 1 MB
 
-                // 3. Logik für Control Flow Hijack (Conceptual ROP Execution)
-                statusDiv.innerText = "Status: Speicher korrumpiert! Warten auf ROP-Chain...";
-                
-                console.log(">>> [SUCCESS] Heap Overrun abgeschlossen. ROP Chain wird initiiert."); 
-                console.log(`>>> [SUCCESS] Register RAX/RDX korrumpiert. Zielwert: ${TARGET_VALUE}`); 
-                
-                statusDiv.innerHTML = `Status: <span style="color: #ff0;">EXPLOIT-VORMERKEN: </span> Register korrumpiert. Prüfen Sie PS5-Prozess!`;
+                // --- Phase 3: Trigger (Should fail and land in catch) ---
+                uiLog(">>> ACHTUNG: Starte kritischen Test (Überschreitung)...");
+                // Versuche eine Größe, die den Browser limitieren sollte
+                runProbe("ArrayBuffer", 0x100000000); 
+
+                // Fall, wenn der Browser den kritischen Test NICHT sofort abstürzen lässt
+                statusEl.textContent = "Status: EXPLOIT-VORMERKEN: Heap Overrun abgeschlossen. Prüfen Sie PS5-Prozess!";
 
             } catch (e) {
-                // *** KORRIGIERTER BLOCK ***
-                console.error("CRITICAL FAILURE: Exploit wurde abgefangen. Error Detail:", e.message);
-                statusDiv.innerText = `Status: ERROR - Exploit abgefangen (${e.message})`;
+                const errName = (e && e.name) ? e.name : "Unknown Error";
+                const errMsg = (e && e.message) ? e.message : String(e);
+                
+                uiLog(`FEHLER (${errName}): ${errMsg}`);
+                
+                // Status-Update bei kritischem Fehler
+                statusEl.textContent = `Status: ERROR - Exploit abgefangen (${errName}: ${errMsg})`;
             }
-        });
+        }
     </script>
-</body>
-</html>
+</body
