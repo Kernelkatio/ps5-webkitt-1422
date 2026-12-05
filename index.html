@@ -8,36 +8,32 @@
         body { background-color: #000; color: #0f0; font-family: monospace; padding: 20px; }
         canvas { border: 1px solid #0f0; display: block; margin: 20px 0; }
         #status { margin-top: 20px; font-size: 1.1em; }
-        #log { 
-            border: 1px solid #00ff00; 
-            background: #000; 
-            color: #00ff00; 
-            padding: 10px; 
-            min-height: 240px; 
-            white-space: pre-wrap; 
+        #log {
+            border: 1px solid #00ff00;
+            background: #000;
+            color: #00ff00;
+            padding: 10px;
+            min-height: 240px;
+            white-space: pre-wrap;
             font-family: monospace;
         }
     </style>
 </head>
 <body onload="init()">
     <h1 style="color: #f00;">KernelKatio Exploit Trigger</h1>
-    <p>Webkit 14.22 - Integer Overflow Test läuft...</p>
-    
-    <canvas id="myCanvas"></canvas>
-    
+    <p>WebKit Probe — Allokations- &amp; Grenztest läuft...</p>
+
+    <canvas id="myCanvas" width="800" height="800"></canvas>
+
     <div id="status">Status: Vorbereitung...</div>
     <div id="log">System-Log initialisiert...</div>
 
     <script>
-        // Globale Elemente
         const logBox = document.getElementById("log");
         const statusEl = document.getElementById("status");
-        const canvas = document.getElementById('myCanvas');
-        const ctx = canvas.getContext('2d');
+        const canvas = document.getElementById("myCanvas");
+        const ctx = canvas.getContext("2d");
 
-        // --------------------------------------------------------------------
-        // LOGGING FUNCTION
-        // --------------------------------------------------------------------
         function uiLog(text) {
             const time = new Date().toLocaleTimeString("de-DE");
             const line = `[${time}] ${text}`;
@@ -45,61 +41,52 @@
             console.log(line);
         }
 
-        // --------------------------------------------------------------------
-        // EXPLOIT CORE LOGIC (M2 Testing)
-        // --------------------------------------------------------------------
-        function runProbe(testName, size) {
-            uiLog(`[START] Test: ${testName} (${size} Bytes)...`);
-            
-            let obj;
-            if (testName.includes("ArrayBuffer")) {
-                 obj = new ArrayBuffer(size);
-            } else if (testName.includes("TypedArray")) {
-                 obj = new Float64Array(size / 8); // Float64Array needs element count
-            }
-            
-            if (obj) {
-                uiLog(`OK: Objekttyp ${testName} erfolgreich allokiert.`);
-                return obj;
-            }
-            return null;
+        function allocBuffer(byteSize) {
+            uiLog(`[START] ArrayBuffer (${byteSize} Bytes)...`);
+            const buf = new ArrayBuffer(byteSize);
+            uiLog(`OK: ArrayBuffer (${buf.byteLength} Bytes) allokiert.`);
+            return buf;
+        }
+
+        function allocFloat64ByElements(elemCount) {
+            const byteSize = elemCount * 8;
+            uiLog(`[START] Float64Array (${elemCount} Elemente / ${byteSize} Bytes)...`);
+            const arr = new Float64Array(elemCount);
+            uiLog(`OK: Float64Array (${arr.length} Elemente) allokiert.`);
+            return arr;
         }
 
         function init() {
             statusEl.textContent = "Status: Initialisierung...";
             canvas.width = 800;
             canvas.height = 800;
-            
-            uiLog("--- EXPLOIT TRIGGER START ---");
-            
+            if (ctx) {
+                ctx.fillStyle = "#001800";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+
+            uiLog("--- PROBE START ---");
+
             try {
-                uiLog("Starte M2 Heap Grooming: ArrayBuffer- & TypedArray-Tests...");
-                
-                // --- Phase 1: ArrayBuffer (Raw Memory) ---
-                runProbe("ArrayBuffer", 65536); // 64 KB
-                runProbe("ArrayBuffer", 1024 * 1024); // 1 MB
+                uiLog("Phase 1: ArrayBuffer-Tests...");
+                allocBuffer(65536);        // 64 KB
+                allocBuffer(1024 * 1024);  // 1 MB
 
-                // --- Phase 2: Float64Array (TypedArray) ---
-                runProbe("TypedArray", 4096); // 4096 elements
-                runProbe("TypedArray", 1024 * 1024 / 8); // 1 MB
+                uiLog("Phase 2: Float64Array-Tests...");
+                allocFloat64ByElements(4096);           // 32 KB
+                allocFloat64ByElements(1024 * 1024 / 8); // 1 MB (131072 Elemente)
 
-                // --- Phase 3: Trigger (Should fail and land in catch) ---
-                uiLog(">>> ACHTUNG: Starte kritischen Test (Überschreitung)...");
-                // Versuche eine Größe, die den Browser limitieren sollte
-                runProbe("ArrayBuffer", 0x100000000); 
+                uiLog(">>> Phase 3: Grenztest mit ArrayBuffer(0x100000000)...");
+                allocBuffer(0x100000000);
 
-                // Fall, wenn der Browser den kritischen Test NICHT sofort abstürzen lässt
-                statusEl.textContent = "Status: EXPLOIT-VORMERKEN: Heap Overrun abgeschlossen. Prüfen Sie PS5-Prozess!";
-
+                statusEl.textContent = "Status: Grenztest ohne Exception durchlaufen.";
             } catch (e) {
                 const errName = (e && e.name) ? e.name : "Unknown Error";
                 const errMsg = (e && e.message) ? e.message : String(e);
-                
                 uiLog(`FEHLER (${errName}): ${errMsg}`);
-                
-                // Status-Update bei kritischem Fehler
-                statusEl.textContent = `Status: ERROR - Exploit abgefangen (${errName}: ${errMsg})`;
+                statusEl.textContent = `Status: Abgefangen (${errName}: ${errMsg})`;
             }
         }
     </script>
-</body
+</body>
+</html>
